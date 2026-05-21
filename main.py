@@ -1,59 +1,56 @@
-from registry import ConverterRegistry
-from json_converter import JsonToTomlConverter
-from csv_converter import CsvToJsonConverter  # 1. 引入我們剛寫好的 CSV 新工人
+import sys
+import os
+import logging
 
-def initialize_system() -> ConverterRegistry:
-    """
-    【系統初始化】蓋好外交部，把兩位真工人都找來登記！
-    """
-    registry = ConverterRegistry()
+# 基礎日誌配置：設定為 INFO 等級，讓終端機輸出乾淨漂亮
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
 
-    # 登記一號工人：JSON -> TOML
-    json_worker = JsonToTomlConverter()
-    registry.register(json_worker)
-
-    # 2. 登記二號工人：CSV -> JSON
-    csv_worker = CsvToJsonConverter()
-    registry.register(csv_worker)
-    
-    return registry
-
+# 🔥 核心關鍵：必須先引入 converters 包！
+# 這樣 Python 才會去執行裡面的 __init__.py，各個工人才會戴上 @register 帽子向中心報到。
+import converters
+from pipeline import convert, ConverterError
 
 def main():
-    # 啟動中心，工人們都登記好了
-    registry = initialize_system()
+    # 檢查參數數量是否足夠（程式名 + 檔案路徑 + 目標格式）
+    if len(sys.argv) < 3:
+        print("\n❌ 錯誤：請提供正確的指令參數！")
+        print("💡 使用方式：python main.py <輸入檔案路徑> <目標格式>")
+        print("💡 範例：python main.py data.json html5\n")
+        sys.exit(1)
 
-    print("=" * 50)
-    print("🚀 頂級多國語系轉換系統：雙工人正式開工！")
-    print("=" * 50)
+    file_path = sys.argv[1]
+    target_fmt = sys.argv[2].lower()
 
-    # --------------------------------------------------
-    # 🔥 測試一：測試原本的 JSON 轉 TOML 工人
-    # --------------------------------------------------
-    json_input = '{"name": "Gemini", "is_ai": true, "version": 3.0}'
-    print(f"\n📥 [測試一] 收到原始 JSON 資料：\n{json_input}")
-    
-    # 向中心要人
-    worker1 = registry.get_converter("json", "toml")
-    if worker1:
-        print(f"📤 轉換成功的 TOML 成果：\n{worker1.convert(json_input)}")
-    
-    print("-" * 50)
+    # 檢查使用者的檔案是否存在
+    if not os.path.exists(file_path):
+        print(f"\n❌ 錯誤：找不到指定的檔案 '{file_path}'，請確認路徑是否正確！\n")
+        sys.exit(1)
 
-    # --------------------------------------------------
-    # 🔥 測試二：測試全新的 CSV 轉 JSON 工人
-    # --------------------------------------------------
-    # 模擬一段標準的 CSV 表格字串（第一行是欄位，第二行是資料）
-    csv_input = "name,is_ai,version\nGemini,True,3.0"
-    print(f"\n📥 [測試二] 收到原始 CSV 資料：\n{csv_input}")
-    
-    # 向中心要人（老闆點餐：我要 csv 轉 json）
-    worker2 = registry.get_converter("csv", "json")
-    if worker2:
-        print(f"📤 轉換成功的 JSON 成果：\n{worker2.convert(csv_input)}")
+    # 【作業規格要求】：自動從副檔名偵測來源格式
+    _, ext = os.path.splitext(file_path)
+    source_fmt = ext.replace(".", "").lower()
 
-    print("=" * 50)
+    # 讀取檔案內容
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            input_data = f.read()
+    except Exception as e:
+        print(f"❌ 錯誤：讀取檔案時發生異常: {e}")
+        sys.exit(1)
 
+    # 呼叫全自動大腦進行轉換
+    try:
+        output_result = convert(input_data, source_fmt, target_fmt)
+        
+        # 完美印出成果
+        print("\n" + "=" * 25 + " ✨ 轉換成果呈現 ✨ " + "=" * 25)
+        print(output_result)
+        print("=" * 66 + "\n")
+        
+    except ConverterError as e:
+        print(f"\n⚠️  轉換失敗（業務邏輯錯誤）：{e}\n")
+    except Exception as e:
+        print(f"\n💥 系統發生未預期崩潰：{e}\n")
 
 if __name__ == "__main__":
     main()
